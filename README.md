@@ -1,125 +1,36 @@
-# ComfyUI 工作流对比器 · v1.4.0
+# ComfyUI 工作流对比器
 
-拖入一份工作流可以查看、搜索和复制节点参数。添加第二份文件后，工具会列出从 A 当前工作流变为 B 目标工作流所需的参数、节点与状态改动。文件在本机浏览器内解析。
+在 Windows 上查看 ComfyUI 工作流参数，或比较 A 当前与 B 目标之间的差异。原生版本是独立的 Windows x64 EXE，支持离线运行。
 
-## 快速开始
+## 使用
 
-1. 在 Windows 上，从 [GitHub Releases](https://github.com/emilnier/comfy-workflow-diff/releases/latest) 下载并双击 `ComfyWorkflowDiff.exe`。它使用本机 Chrome 或 Edge 打开应用窗口，也可回退到默认浏览器。使用源码时直接打开 `index.html`。
-2. 把工作流或带元数据的原图放入 A 或 B。点击左侧列表或图中的节点，可以查看完整参数值，包括长提示词。搜索框支持节点、参数名和参数值。子图实例会列出其直接内部节点的控件参数。
-3. 将第二份文件放入空位，即可对比 A 和 B。清空任意一侧会返回剩余文件的参数视图。
-4. 双文件比较默认聚焦发生改动的节点。点击节点或操作标签即可查看详情。
+1. 从 [GitHub Releases](https://github.com/emilnier/comfy-workflow-diff/releases/latest) 下载 `ComfyWorkflowDiff.exe`，双击以普通权限启动。
+2. 将 JSON 或带工作流元数据的原图拖入 A 或 B，也可点击「选择文件」。只加载一份时，可从目录或画布查看节点参数。
+3. 加载两份后，按 A → B 比较参数、状态及新增和删除的节点。点击操作数可筛选结果，点击画布节点可查看详情。
+4. 参数支持选择和复制。可复制待办清单，或通过「导出报告」保存 UTF-8 Markdown。保存对话框首次打开 Windows「文档」。
 
-压缩的 PNG 元数据需要浏览器支持 `DecompressionStream`。
+画布支持滚轮缩放、左键平移、双击空白或按 `0` 适配视图。管理员模式下，Windows 会限制普通资源管理器向程序拖放。
 
-## 支持的输入
+## 文件与比较规则
 
-| 输入 | 说明 |
-| --- | --- |
-| ComfyUI UI 工作流 `.json` | 有 `nodes`、`links`、`groups`，保留节点坐标和组，能画出原布局。 |
-| ComfyUI API Prompt `.json` | 只有 `class_type` / `inputs`，没有坐标；会按依赖关系自动排成粗略图。 |
-| ComfyUI 原生 PNG | 标准 SaveImage 会把 `workflow` 和 `prompt` 写进 PNG 文本块，可还原节点布局。 |
-| Image Saver PNG | 额外支持 `parameters`（A1111 格式）；有 `workflow` 时优先用完整工作流。 |
-| Image Saver JPEG / WebP | 支持 EXIF `Make` / `Model` 中的 `workflow:` / `prompt:`，以及 `UserComment` 中的 A1111 参数。 |
-| A1111 参数图 | 只有 `parameters` 文本时，会生成「模型 / 提示词 / 采样参数 / 尺寸」摘要图。 |
-| 混合比较 | 一侧完整工作流、另一侧只有 A1111 参数时，自动切换成摘要比较，并明确提示。 |
+- 支持 ComfyUI UI 工作流和 API Prompt，包括 `workflow` 与 `prompt` 包装。UI 工作流保留原布局，API Prompt 自动布局。
+- 支持读取 PNG 文本块、JPEG EXIF/XMP 以及 WebP EXIF/XMP。图片只带 A1111 参数时使用生成参数摘要。与完整工作流混合时，双方按摘要比较。
+- 每份输入最多 80 MiB。大整数保留十进制精度，比较区分缺失、`null`、空字符串和数字字符串。
+- 优先按 ID 与类型匹配，ID 重合率低于 0.55 时再尝试按类型和标题匹配。默认比较参数与状态，可独立切换画布连线显示。
 
-元数据读取覆盖了 PNG `tEXt` / `zTXt` / `iTXt`，JPEG APP1 EXIF / XMP，WebP EXIF / XMP。种子等大整数使用精确解析，不会出现 JavaScript 浮点精度导致的假差异。
+## 构建与测试
 
-## 比较规则
-
-- **节点对应**：优先按节点 ID 配对；如果两边 ID 重合度很低，再按「类型 + 节点标题」做唯一匹配，避免重编号后全部显示成新增/删除。
-- **参数名**：优先使用新版 ComfyUI 写出的 `widgets_values_named`；老工作流则按控件输入名回退，并单独处理 `control_after_generate`。
-- **显示名称**：优先使用你在 ComfyUI 中起的节点标题，其次使用节点类型（内置常用节点有中文名），并显示所在组名。数字 ID 只作为辅助信息。
-- **A→B 操作分类**：每个变化节点自动归类为：
-  - `复制 B 参数`：状态相同，仅参数不同；
-  - `改为 Bypass`：A 正常/启用，B 为 Bypass；
-  - `启用`：A 为 Bypass/静音，B 正常；
-  - `状态`：其他模式变化；
-  - `新增`：仅 B 存在；
-  - `删除`：仅 A 存在。
-- **B 目标**：所有复制按钮、目标值和操作卡都以 B 为目标，界面统一显示「A 当前 → B 目标」。
-- **节点组**：优先取节点左上角所在的组；重叠组取面积最小的那个，避免把跨组大节点分错。
-- **子图**：会展开子图定义，比较内部节点参数和状态，并在子图实例节点上标出，例如：
-  `子图 Film Grain / Grain amount · 值`。
-- **忽略的噪音**：节点位置、颜色、折叠状态、`Image Comparer` 的临时预览 URL、控件自动补全缓存等，不会算作参数差异。提示词等长文本仍会完整比较。
-- **长文本**：差异列表显示截断预览；详情面板显示全文，并对提示词做分段增删高亮。
-
-## 界面
-
-- **A 当前 / B 目标来源卡**：支持拖放、文件选择、清空、交换；全屏拖放提示会在松手、离开窗口或 4 秒后自动消失，`Esc` 也能关闭。
-- **A→B 操作摘要**：顶部显示 `9 个节点待处理`、`复制 6（9 项）`、`1 个改为 Bypass`、`1 个新增`、`1 个删除`；点击任一计数即可筛选。
-- **复制待办**：一键复制整份操作清单，包含每个节点要复制哪些 B 值、哪些节点改 Bypass/启用。
-- **差异列表**：按组 → 节点标题显示，节点头直接给出 `复制 3 / BYPASS / 启用` 操作标签；每个参数行右侧有复制 B 值按钮。点击图上的节点会自动清除会挡住它的筛选并滚动到左侧对应节点。
-- **工作流图（默认状态）**：
-  - **只看变更** 默认开启，未变化节点隐藏，保留组框与空间位置；
-  - **连线** 默认关闭；
-  - 自动缩放到所有变更节点；
-  - 缩小时每个变化节点显示固定屏幕尺寸的 **操作标签 + 节点名**：
-    `复制 3 / Input Parameters`、`BYPASS / KSampler`、`启用 / …`、`新增`、`删除`；
-  - 操作标签使用图标、文字、颜色和纹理冗余编码，不依赖细边框；
-  - 节点本身使用整块颜色/纹理：复制=琥珀点阵，Bypass=紫色斜纹，启用=绿色点阵，状态=蓝色斜纹；
-  - 有变更的组在组标题旁显示固定尺寸汇总 `⧉4 ⊘1`，点击可缩放到该组；
-  - 点击任意节点/标签会放大定位、打开右侧操作卡，并自动选中第一条差异。
-- **节点详情**：
-  - 顶部显示明确操作卡，例如「把该节点改为 Bypass」「复制 B 的 3 个参数」；
-  - 显示 `A 当前 → B 目标` 状态；
-  - 「待执行操作 / 全部参数」两个视图；
-  - 每个参数标题旁、A/B 值框右上角、全部参数表行尾都有 **一键复制**；底部还有 **复制全部 B 值**。
-- **导出报告**：顶部「导出报告」下载 Markdown，按组和节点名称组织，并包含 A→B 操作摘要。
-- **快捷键**：`0` 适应当前视图，`+` / `-` 缩放，`Esc` 关闭详情，`Ctrl + 滚轮` 缩放。
-
-## 常见问题
-
-### 为什么拖入图片提示找不到元数据？
-
-聊天软件、截图、部分图床和「图片压缩」会移除 PNG 文本块或 EXIF。请使用 ComfyUI 直接输出、未经转存的原始文件。本工具不能从像素反推工作流。
-
-### JPEG 为什么没有完整节点图，只剩 A1111 摘要？
-
-JPEG 的 EXIF 段有 64 KB 左右的上限。Image Saver 遇到超大工作流时会省略 workflow 或 prompt，只保留 A1111 `parameters`。想要完整节点图，请保存 PNG；或者在 Image Saver 中关闭「内嵌工作流」以外会压缩元数据的选项。
-
-### 为什么有些老节点参数显示成 `param_3` 之类？
-
-老工作流可能没有 `widgets_values_named`，而 ComfyUI 的 `widgets_values` 只是没有名字的数组。常见节点（KSampler、Checkpoint、EmptyLatentImage 等）有内置映射；完全未知的第三方节点无法凭空知道每个控件的名字，只能按输入名或序号回退。新版 ComfyUI 保存的工作流通常没有这个问题。
-
-### 子图里的改动能看到吗？
-
-会。工具会比较子图定义中的内部节点参数和 Bypass 状态，并把差异归到对应子图实例节点上；但更深层的嵌套子图仍按实例参数比较，不会无限展开。
-
-### 支持哪些“成品图”？
-
-PNG / JPEG / WebP。GIF、AVIF、HEIC 暂不支持。图片格式按文件签名识别，不只看扩展名。
-
-## 开发与构建
-
-页面由 `index.html`、`styles.css`、`core.js` 和 `app.js` 组成。用 Node.js 22 或更新版本运行合成数据回归测试，无需安装 npm 包。
-
-```sh
-node --test tests/core.test.cjs
-```
-
-在 Windows 的 PowerShell 中运行以下脚本，使用系统自带的 .NET Framework C# 编译器生成 `outputs/ComfyWorkflowDiff.exe`。构建脚本只打包上述四个页面文件，启动器源码位于 `windows/Launcher.cs`。
+使用 MSYS2 UCRT64 x64 的 C++20 工具链及静态 zlib。默认工具链位于 `C:/msys64/ucrt64`，可用 `-Toolchain` 指定。Node.js 用于开发期对照测试。
 
 ```powershell
-.\windows\build.ps1
+.\windows\build.ps1 -Tests
+node --test tests/core.test.cjs native/tests/parity.test.cjs
 ```
 
-## 已知边界
-
-- 不加载服务端 `object_info`，所以未内置的第三方节点名称只能显示原始 class 名；参数名依赖工作流里已有的名字信息。
-- 纯 API Prompt 没有 UI 坐标，也没有 Bypass 信息；要完整图请使用包含 `workflow` 的图片或 `.json`。
-- 当前界面默认比较节点参数与状态，不比较连线来源；如果两边节点 ID 被大量重编号，仍会有“新增/删除”噪音。
-- A1111 摘要与完整工作流混合比较时，提示词、调度器等只能按摘要字段近似对齐，界面会显示提示。
-- 操作标签会做简单的重叠避让；变更节点特别多时可能仍需要放大查看，但标签可点击定位。
-- 这是本地静态页面，不连接 ComfyUI 服务，也不会直接修改你的工作流。
+输出为 `outputs/ComfyWorkflowDiff.exe`。原生源码位于 `native/`，可直接打开 `index.html` 使用旧网页版。
 
 ## 隐私
 
-导入的文件在浏览器内存中解析。EXE 启动时会将内置页面放在 `%TEMP%\ComfyWorkflowDiff\`，以页面内容的 SHA-256 命名。若系统拒绝写入临时目录，则使用 EXE 旁的 `ComfyWorkflowDiff` 子目录。页面仅包含程序界面、样式和脚本，清理后可在下次启动时重新生成。导出的 Markdown 由你自行保存。
+原生程序在本机解析和比较文件。报告及剪贴板会包含用户选择导出的来源名称与参数。仓库中的验证用例使用程序生成的样例，本地构建产物、测试记录和私人工作流留在 Git 忽略目录。
 
-报告和复制的待办清单包含所导入文件的名称、提示词及参数；对外分享前请自行检查这些内容。仓库不包含个人工作流、生成图片或原始测试截图。
-
-## 参考
-
-- [ComfyUI](https://github.com/comfyanonymous/ComfyUI)
-- [ComfyUI-Image-Saver](https://github.com/alexopus/ComfyUI-Image-Saver)（PNG/JPEG/WebP 的元数据保存方式）
+感谢 [ComfyUI](https://github.com/Comfy-Org/ComfyUI) 和 [ComfyUI Image Saver](https://github.com/alexopus/ComfyUI-Image-Saver) 提供工作流及元数据格式参考。
